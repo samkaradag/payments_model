@@ -1,0 +1,167 @@
+database: prd-dagen
+schema: payments_v1
+tables:
+  customers:
+    description: Raw customer data from source system
+    columns:
+      customer_id:
+        description: Unique customer identifier
+        tests:
+        - unique
+        - not_null
+      email:
+        description: Customer email address
+      phone_number:
+        description: Customer phone number
+      kyc_status:
+        description: KYC verification status
+      risk_profile:
+        description: Customer risk profile
+      customer_type:
+        description: Type of customer (individual/business)
+      address:
+        description: Customer address
+      created_at:
+        description: Record creation timestamp
+      updated_at:
+        description: Record update timestamp
+  transactions:
+    description: Raw transaction data
+    columns:
+      transaction_id:
+        description: Unique transaction identifier
+        tests:
+        - unique
+        - not_null
+      amount:
+        description: Transaction amount
+        tests:
+        - not_null
+      status:
+        description: Transaction status
+      debtor_customer_id:
+        description: Debtor customer ID
+      creditor_customer_id:
+        description: Creditor customer ID
+      payment_method_id:
+        description: Payment method used
+      created_at:
+        description: Transaction creation timestamp
+      updated_at:
+        description: Transaction update timestamp
+  payment_methods:
+    description: Raw payment method data
+    columns:
+      payment_method_id:
+        description: Unique payment method identifier
+        tests:
+        - unique
+        - not_null
+      customer_id:
+        description: Associated customer ID
+      method_type:
+        description: Type of payment method (card, bank, etc)
+      is_default:
+        description: Is this the default payment method
+      created_at:
+        description: Record creation timestamp
+      updated_at:
+        description: Record update timestamp
+  refunds:
+    description: Raw refund data
+    columns:
+      refund_id:
+        description: Unique refund identifier
+        tests:
+        - unique
+        - not_null
+      original_transaction_id:
+        description: Original transaction ID
+      amount:
+        description: Refund amount
+        tests:
+        - not_null
+      status:
+        description: Refund status
+      created_at:
+        description: Refund creation timestamp
+      updated_at:
+        description: Refund update timestamp
+  disputes:
+    description: Raw dispute data
+    columns:
+      dispute_id:
+        description: Unique dispute identifier
+        tests:
+        - unique
+        - not_null
+      transaction_id:
+        description: Related transaction ID
+      amount:
+        description: Dispute amount
+      reason:
+        description: Dispute reason
+      status:
+        description: Dispute status
+      created_at:
+        description: Dispute creation timestamp
+      updated_at:
+        description: Dispute update timestamp
+  fees:
+    description: Raw fee data
+    columns:
+      fee_id:
+        description: Unique fee identifier
+        tests:
+        - unique
+        - not_null
+      transaction_id:
+        description: Related transaction ID
+      amount:
+        description: Fee amount
+        tests:
+        - not_null
+      fee_type:
+        description: Type of fee
+      created_at:
+        description: Fee creation timestamp
+  payouts:
+    description: Raw payout data
+    columns:
+      payout_id:
+        description: Unique payout identifier
+        tests:
+        - unique
+        - not_null
+      recipient_customer_id:
+        description: Recipient customer ID
+      amount:
+        description: Payout amount
+        tests:
+        - not_null
+      status:
+        description: Payout status
+      created_at:
+        description: Payout creation timestamp
+      scheduled_at:
+        description: Scheduled payout timestamp
+      executed_at:
+        description: Executed payout timestamp
+  mandates:
+    description: Raw mandate data
+    columns:
+      mandate_id:
+        description: Unique mandate identifier
+        tests:
+        - unique
+        - not_null
+      customer_id:
+        description: Associated customer ID
+      payment_method_id:
+        description: Associated payment method ID
+      status:
+        description: Mandate status
+      created_at:
+        description: Mandate creation timestamp
+      updated_at:
+        description: Mandate update timestamp
