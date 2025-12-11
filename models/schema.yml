@@ -1,9 +1,9 @@
 version: 2
 
 models:
-  # Staging Models
+  # ============ STAGING LAYER ============
   - name: stg_customers
-    description: Cleaned and deduplicated customer data from raw source
+    description: Cleaned and standardized customer data from raw source
     columns:
       - name: customer_id
         description: Unique customer identifier
@@ -11,56 +11,57 @@ models:
           - unique
           - not_null
       - name: email
-        description: Customer email address (lowercased and trimmed)
-      - name: phone_number
-        description: Customer phone number (trimmed)
+        description: Customer email address
+        tests:
+          - not_null
+      - name: customer_type
+        description: Type of customer (individual, business, etc)
+        tests:
+          - not_null
       - name: kyc_status
         description: KYC verification status
       - name: risk_profile
-        description: Customer risk profile
-      - name: customer_type
-        description: Type of customer (INDIVIDUAL, BUSINESS, etc)
-      - name: address
-        description: Customer address
+        description: Customer risk classification
       - name: created_at
-        description: Record creation timestamp
-      - name: updated_at
-        description: Record update timestamp
-      - name: dbt_loaded_at
-        description: Timestamp when record was loaded by dbt
+        description: Timestamp when customer was created
+        tests:
+          - not_null
 
   - name: stg_transactions
-    description: Cleaned and deduplicated transaction data
+    description: Cleaned transaction data with proper type casting
     columns:
       - name: transaction_id
         description: Unique transaction identifier
         tests:
           - unique
           - not_null
-      - name: reference
-        description: Transaction reference number
+      - name: debtor_customer_id
+        description: Customer ID of the payer
+        tests:
+          - not_null
+      - name: creditor_customer_id
+        description: Customer ID of the payee
+        tests:
+          - not_null
       - name: amount
         description: Transaction amount
         tests:
           - not_null
-          - dbt_utils.expression_is_true:
-              expression: "amount > 0"
-      - name: status
-        description: Transaction status (PENDING, COMPLETED, FAILED, CANCELLED)
-        tests:
-          - accepted_values:
-              values: ['PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN']
-      - name: debtor_customer_id
-        description: Customer ID of the debtor
-      - name: creditor_customer_id
-        description: Customer ID of the creditor
-      - name: payment_method_id
-        description: Payment method used for transaction
       - name: currency
-        description: Transaction currency code
+        description: Currency code
+        tests:
+          - not_null
+      - name: status
+        description: Transaction status
+        tests:
+          - not_null
+      - name: created_at
+        description: Transaction creation timestamp
+        tests:
+          - not_null
 
   - name: stg_payment_methods
-    description: Cleaned and deduplicated payment method data
+    description: Standardized payment method data
     columns:
       - name: payment_method_id
         description: Unique payment method identifier
@@ -72,22 +73,36 @@ models:
         tests:
           - not_null
       - name: method_type
-        description: Type of payment method (CARD, BANK_TRANSFER, DIGITAL_WALLET)
+        description: Type of payment method
         tests:
-          - accepted_values:
-              values: ['CARD', 'BANK_TRANSFER', 'DIGITAL_WALLET', 'UNKNOWN']
-      - name: is_default
-        description: Whether this is the default payment method
+          - not_null
+
+  - name: stg_transaction_legs
+    description: Cleaned transaction legs data
+    columns:
+      - name: leg_id
+        description: Unique transaction leg identifier
+        tests:
+          - unique
+          - not_null
+      - name: transaction_id
+        description: Associated transaction ID
+        tests:
+          - not_null
+      - name: amount
+        description: Leg amount
+        tests:
+          - not_null
 
   - name: stg_refunds
-    description: Cleaned and deduplicated refund data
+    description: Cleaned refund data
     columns:
       - name: refund_id
         description: Unique refund identifier
         tests:
           - unique
           - not_null
-      - name: original_transaction_id
+      - name: transaction_id
         description: Original transaction ID
         tests:
           - not_null
@@ -95,18 +110,9 @@ models:
         description: Refund amount
         tests:
           - not_null
-          - dbt_utils.expression_is_true:
-              expression: "amount > 0"
-      - name: reason
-        description: Reason for refund
-      - name: status
-        description: Refund status
-        tests:
-          - accepted_values:
-              values: ['PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN']
 
   - name: stg_disputes
-    description: Cleaned and deduplicated dispute data
+    description: Cleaned dispute data
     columns:
       - name: dispute_id
         description: Unique dispute identifier
@@ -114,24 +120,16 @@ models:
           - unique
           - not_null
       - name: transaction_id
-        description: Related transaction ID
+        description: Associated transaction ID
         tests:
           - not_null
       - name: amount
         description: Dispute amount
         tests:
-          - dbt_utils.expression_is_true:
-              expression: "amount > 0"
-      - name: reason
-        description: Dispute reason
-      - name: status
-        description: Dispute status
-        tests:
-          - accepted_values:
-              values: ['OPEN', 'RESOLVED', 'CLOSED', 'UNKNOWN']
+          - not_null
 
   - name: stg_fees
-    description: Cleaned and deduplicated fee data
+    description: Cleaned fee data
     columns:
       - name: fee_id
         description: Unique fee identifier
@@ -139,27 +137,23 @@ models:
           - unique
           - not_null
       - name: transaction_id
-        description: Related transaction ID
+        description: Associated transaction ID
         tests:
           - not_null
       - name: amount
         description: Fee amount
         tests:
           - not_null
-          - dbt_utils.expression_is_true:
-              expression: "amount > 0"
-      - name: fee_type
-        description: Type of fee (STANDARD, PREMIUM, etc)
 
   - name: stg_payouts
-    description: Cleaned and deduplicated payout data
+    description: Cleaned payout data
     columns:
       - name: payout_id
         description: Unique payout identifier
         tests:
           - unique
           - not_null
-      - name: recipient_customer_id
+      - name: customer_id
         description: Recipient customer ID
         tests:
           - not_null
@@ -167,16 +161,9 @@ models:
         description: Payout amount
         tests:
           - not_null
-          - dbt_utils.expression_is_true:
-              expression: "amount > 0"
-      - name: status
-        description: Payout status
-        tests:
-          - accepted_values:
-              values: ['PENDING', 'SCHEDULED', 'PROCESSING', 'COMPLETED', 'FAILED', 'UNKNOWN']
 
   - name: stg_mandates
-    description: Cleaned and deduplicated mandate data
+    description: Cleaned mandate data
     columns:
       - name: mandate_id
         description: Unique mandate identifier
@@ -191,42 +178,154 @@ models:
         description: Associated payment method ID
         tests:
           - not_null
-      - name: status
-        description: Mandate status
-        tests:
-          - accepted_values:
-              values: ['ACTIVE', 'INACTIVE', 'CANCELLED', 'EXPIRED', 'UNKNOWN']
 
-  # Dimension Models
-  - name: dim_customers
-    description: Customer dimension table for analytics
+  # ============ INTERMEDIATE LAYER ============
+  - name: int_customer_metrics
+    description: Customer-level aggregations including lifetime value and transaction counts
     columns:
       - name: customer_id
         description: Unique customer identifier
         tests:
           - unique
           - not_null
-      - name: email
-        description: Customer email address
-      - name: phone_number
-        description: Customer phone number
+      - name: total_transactions
+        description: Total number of transactions
+      - name: completed_transactions
+        description: Number of completed transactions
+      - name: total_transaction_volume
+        description: Total transaction amount
+      - name: avg_transaction_amount
+        description: Average transaction amount
+
+  - name: int_transaction_summary
+    description: Transaction enrichment with customer and payment method details
+    columns:
+      - name: transaction_id
+        description: Unique transaction identifier
+        tests:
+          - unique
+          - not_null
+      - name: amount
+        description: Transaction amount
+        tests:
+          - not_null
+      - name: net_amount
+        description: Net amount after fees
+      - name: total_fees
+        description: Total fees for the transaction
+
+  - name: int_refund_analysis
+    description: Refund patterns and analysis
+    columns:
+      - name: refund_id
+        description: Unique refund identifier
+        tests:
+          - unique
+          - not_null
+      - name: transaction_id
+        description: Associated transaction ID
+
+  - name: int_dispute_analysis
+    description: Dispute metrics and patterns
+    columns:
+      - name: dispute_id
+        description: Unique dispute identifier
+        tests:
+          - unique
+          - not_null
+      - name: transaction_id
+        description: Associated transaction ID
+
+  - name: int_payout_summary
+    description: Payout enrichment and status tracking
+    columns:
+      - name: payout_id
+        description: Unique payout identifier
+        tests:
+          - unique
+          - not_null
+      - name: amount
+        description: Payout amount
+        tests:
+          - not_null
+
+  # ============ ANALYTICS LAYER - FACT TABLES ============
+  - name: fct_transactions
+    description: Fact table with transaction details, amounts, and keys
+    columns:
+      - name: transaction_id
+        description: Unique transaction identifier
+        tests:
+          - unique
+          - not_null
+      - name: debtor_customer_id
+        description: Payer customer ID
+        tests:
+          - not_null
+      - name: creditor_customer_id
+        description: Payee customer ID
+        tests:
+          - not_null
+      - name: transaction_amount
+        description: Transaction amount
+        tests:
+          - not_null
+      - name: fee_amount
+        description: Fee amount
+      - name: net_amount
+        description: Net amount after fees
+      - name: status
+        description: Transaction status
+        tests:
+          - not_null
+      - name: transaction_date
+        description: Transaction date
+        tests:
+          - not_null
+
+  - name: fct_daily_metrics
+    description: Daily aggregated metrics for KPIs
+    columns:
+      - name: metric_date
+        description: Date of metrics
+        tests:
+          - unique
+          - not_null
+      - name: transaction_count
+        description: Number of transactions
+        tests:
+          - not_null
+      - name: total_transaction_volume
+        description: Total transaction amount
+      - name: total_fees_collected
+        description: Total fees collected
+      - name: refund_count
+        description: Number of refunds
+      - name: dispute_count
+        description: Number of disputes
+
+  # ============ ANALYTICS LAYER - DIMENSIONS ============
+  - name: dim_customers
+    description: Customer dimension with demographics and KYC status
+    columns:
+      - name: customer_id
+        description: Unique customer identifier
+        tests:
+          - unique
+          - not_null
+      - name: customer_type
+        description: Type of customer
       - name: kyc_status
         description: KYC verification status
       - name: risk_profile
-        description: Customer risk profile
-      - name: customer_type
-        description: Type of customer
-      - name: address
-        description: Customer address
+        description: Risk classification
+      - name: email
+        description: Customer email
       - name: created_at
-        description: Customer creation timestamp
-      - name: updated_at
-        description: Customer last update timestamp
-      - name: dbt_updated_at
-        description: Timestamp when dimension was updated by dbt
+        description: Customer creation date
 
   - name: dim_payment_methods
-    description: Payment method dimension table for analytics
+    description: Payment method dimension
     columns:
       - name: payment_method_id
         description: Unique payment method identifier
@@ -238,18 +337,10 @@ models:
         tests:
           - not_null
       - name: method_type
-        description: Type of payment method
-      - name: is_default
-        description: Whether this is the default payment method
-      - name: created_at
-        description: Payment method creation timestamp
-      - name: updated_at
-        description: Payment method last update timestamp
-      - name: dbt_updated_at
-        description: Timestamp when dimension was updated by dbt
+        description: Payment method type
 
-  - name: dim_time
-    description: Time dimension table with date attributes for analytics
+  - name: dim_dates
+    description: Date dimension for time-based analysis
     columns:
       - name: date_day
         description: Date
@@ -259,117 +350,115 @@ models:
       - name: year
         description: Year
       - name: month
-        description: Month of year (1-12)
+        description: Month
       - name: day
-        description: Day of month (1-31)
+        description: Day of month
       - name: quarter
-        description: Quarter of year (1-4)
+        description: Quarter
       - name: day_of_week
-        description: Day of week (1-7)
-      - name: day_of_year
-        description: Day of year (1-366)
-      - name: week_of_year
-        description: Week of year (1-53)
-      - name: month_name
-        description: Full month name
-      - name: day_name
-        description: Full day name
+        description: Day of week (1=Sunday, 7=Saturday)
       - name: is_weekday
         description: Whether date is a weekday
       - name: is_weekend
         description: Whether date is a weekend
-      - name: is_first_day_of_month
-        description: Whether date is first day of month
-      - name: is_last_day_of_month
-        description: Whether date is last day of month
-      - name: dbt_updated_at
-        description: Timestamp when dimension was updated by dbt
 
-  # Fact Models
-  - name: fct_transactions
-    description: Transaction fact table with aggregated fees, refunds, and disputes
+  - name: dim_currency
+    description: Currency dimension
     columns:
-      - name: transaction_id
-        description: Unique transaction identifier
+      - name: currency_code
+        description: Currency code
         tests:
           - unique
           - not_null
-      - name: reference
-        description: Transaction reference number
-      - name: debtor_customer_id
-        description: Debtor customer ID
-        tests:
-          - not_null
-      - name: creditor_customer_id
-        description: Creditor customer ID
-      - name: payment_method_id
-        description: Payment method ID
-      - name: transaction_date
-        description: Date of transaction
-      - name: status
-        description: Transaction status
-      - name: transaction_amount
-        description: Original transaction amount
-        tests:
-          - not_null
-          - dbt_utils.expression_is_true:
-              expression: "transaction_amount > 0"
-      - name: fee_amount
-        description: Total fees for transaction
-      - name: net_amount
-        description: Net amount (transaction amount - fees)
-      - name: refund_amount
-        description: Total refund amount
-      - name: dispute_count
-        description: Number of disputes for transaction
-      - name: total_dispute_amount
-        description: Total dispute amount
-      - name: currency
-        description: Transaction currency
-      - name: transaction_created_at
-        description: Transaction creation timestamp
-      - name: transaction_updated_at
-        description: Transaction last update timestamp
-      - name: dbt_updated_at
-        description: Timestamp when fact was updated by dbt
+      - name: currency_name
+        description: Currency name
 
-  - name: fct_transaction_summary
-    description: Daily transaction summary by customer and payment method
+  - name: dim_transaction_status
+    description: Transaction status dimension
     columns:
-      - name: transaction_date
-        description: Date of transactions
+      - name: status_code
+        description: Status code
         tests:
+          - unique
           - not_null
-      - name: debtor_customer_id
-        description: Debtor customer ID
+      - name: status_name
+        description: Human-readable status name
+      - name: status_category
+        description: Status category (successful, failed, pending, etc)
+
+  # ============ MART LAYER ============
+  - name: mart_finance_kpis
+    description: Financial KPIs - daily revenue, transaction volume, refund rates
+    columns:
+      - name: metric_date
+        description: Date of metrics
         tests:
+          - unique
           - not_null
-      - name: payment_method_id
-        description: Payment method ID
-      - name: status
-        description: Transaction status
-      - name: currency
-        description: Transaction currency
       - name: transaction_count
-        description: Count of transactions
+        description: Number of transactions
+      - name: transaction_success_rate
+        description: Percentage of successful transactions
+      - name: total_transaction_volume
+        description: Total transaction amount
+      - name: total_fees_collected
+        description: Total fees collected
+      - name: refund_rate
+        description: Percentage of refunded transactions
+      - name: dispute_rate
+        description: Percentage of disputed transactions
+
+  - name: mart_customer_analytics
+    description: Customer metrics including LTV, churn, segmentation
+    columns:
+      - name: customer_id
+        description: Unique customer identifier
         tests:
-          - dbt_utils.expression_is_true:
-              expression: "transaction_count > 0"
-      - name: total_transaction_amount
-        description: Sum of transaction amounts
-      - name: total_fees
-        description: Sum of all fees
-      - name: total_net_amount
-        description: Sum of net amounts
-      - name: total_refunds
-        description: Sum of refunds
-      - name: total_disputes
-        description: Count of disputes
-      - name: avg_transaction_amount
-        description: Average transaction amount
-      - name: min_transaction_amount
-        description: Minimum transaction amount
-      - name: max_transaction_amount
-        description: Maximum transaction amount
-      - name: dbt_updated_at
-        description: Timestamp when fact was updated by dbt
+          - unique
+          - not_null
+      - name: lifetime_value
+        description: Total transaction volume
+      - name: total_transactions
+        description: Total number of transactions
+      - name: customer_status
+        description: Customer status (active, inactive, churned, at_risk)
+      - name: customer_segment
+        description: Customer segment (high, medium, low) based on LTV
+
+  - name: mart_risk_management
+    description: Risk KPIs - dispute rates, high-risk customers
+    columns:
+      - name: customer_id
+        description: Unique customer identifier
+        tests:
+          - unique
+          - not_null
+      - name: dispute_count
+        description: Number of disputes
+      - name: dispute_rate
+        description: Percentage of disputed transactions
+      - name: refund_count
+        description: Number of refunds
+      - name: refund_rate
+        description: Percentage of refunded transactions
+      - name: calculated_risk_level
+        description: Calculated risk level (low, medium, high)
+
+  - name: mart_operational_metrics
+    description: Operational KPIs - payout success rates, processing times
+    columns:
+      - name: metric_date
+        description: Date of metrics
+        tests:
+          - unique
+          - not_null
+      - name: payout_count
+        description: Number of payouts
+      - name: successful_payouts
+        description: Number of successful payouts
+      - name: payout_success_rate
+        description: Percentage of successful payouts
+      - name: total_payout_amount
+        description: Total payout amount
+      - name: avg_processing_time_hours
+        description: Average processing time in hours

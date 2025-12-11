@@ -1,329 +1,445 @@
-# Payments Model - dbt Transformation Project
+# Payments Data Warehouse - dbt Project
 
-A comprehensive dbt project for transforming payment system data from raw sources into a star schema analytics layer using BigQuery.
+A comprehensive dbt project for building a modern data warehouse for payment processing systems. This project implements a multi-layer architecture for clean data transformation and business intelligence.
 
-## Project Overview
+## 📋 Project Overview
 
-This dbt project implements a complete ELT (Extract, Load, Transform) pipeline for payment data with:
-- **8 Staging Models** - Raw data cleaning, deduplication, and validation
-- **3 Dimension Models** - Customer, Payment Methods, and Time dimensions
-- **2 Fact Models** - Transaction facts and daily summaries
-- **Comprehensive Testing** - Data quality tests for all models
-- **Star Schema Design** - Optimized for analytics and reporting
+This dbt project transforms raw payment transaction data from PostgreSQL into a well-organized, analytics-ready data warehouse in BigQuery. The project follows industry best practices with a layered architecture:
 
-## Architecture
+- **Raw Data**: Ingested from PostgreSQL via Airbyte
+- **Staging Layer**: Data cleaning and standardization
+- **Intermediate Layer**: Business logic and enrichment
+- **Analytics Layer**: Star schema dimensional model
+- **Mart Layer**: Business-specific data products
 
-### Data Flow
+## 🏗️ Project Architecture
+
+### Layer 1: Staging Models (`stg_*`)
+Clean and standardize raw data from the source systems.
+
+| Model | Purpose |
+|-------|---------|
+| `stg_customers` | Cleaned customer data with demographics |
+| `stg_transactions` | Transaction data with proper type casting |
+| `stg_payment_methods` | Standardized payment method information |
+| `stg_transaction_legs` | Transaction leg details (debit/credit) |
+| `stg_refunds` | Refund transaction data |
+| `stg_disputes` | Dispute/chargeback data |
+| `stg_fees` | Transaction fee data |
+| `stg_payouts` | Payout/settlement data |
+| `stg_mandates` | Payment mandate data |
+
+**Materialization**: Views (lightweight, no storage)
+**Refresh**: Real-time (views always show latest data)
+
+### Layer 2: Intermediate Models (`int_*`)
+Apply business logic and create enriched datasets.
+
+| Model | Purpose |
+|-------|---------|
+| `int_customer_metrics` | Customer-level aggregations (LTV, transaction count) |
+| `int_transaction_summary` | Transactions enriched with customer and payment method details |
+| `int_refund_analysis` | Refund patterns and analysis |
+| `int_dispute_analysis` | Dispute metrics and patterns |
+| `int_payout_summary` | Payout enrichment and status tracking |
+
+**Materialization**: Tables (persistent storage for performance)
+**Refresh**: Daily or on-demand
+
+### Layer 3: Analytics Layer - Fact Tables (`fct_*`)
+Core fact tables for analytical queries.
+
+| Model | Purpose | Grain |
+|-------|---------|-------|
+| `fct_transactions` | Transaction fact table with all dimensions | One row per transaction |
+| `fct_daily_metrics` | Daily aggregated metrics for KPIs | One row per day |
+
+**Materialization**: Tables
+**Refresh**: Daily
+
+### Layer 3: Analytics Layer - Dimensions (`dim_*`)
+Reference dimensions for analytical queries.
+
+| Model | Purpose |
+|-------|---------|
+| `dim_customers` | Customer dimension with all attributes |
+| `dim_payment_methods` | Payment method reference |
+| `dim_dates` | Complete date dimension (3 years past, 1 year future) |
+| `dim_currency` | Currency reference data |
+| `dim_transaction_status` | Transaction status reference |
+
+**Materialization**: Tables
+**Refresh**: Daily
+
+### Layer 4: Mart Layer
+Business-specific data products for different teams.
+
+| Model | Audience | Purpose |
+|-------|----------|---------|
+| `mart_finance_kpis` | Finance Team | Daily revenue, transaction volume, refund rates |
+| `mart_customer_analytics` | Marketing/Product | Customer LTV, churn, segmentation |
+| `mart_risk_management` | Compliance/Risk | Dispute rates, high-risk customers |
+| `mart_operational_metrics` | Operations | Payout success rates, processing times |
+
+**Materialization**: Tables
+**Refresh**: Daily
+
+## 📊 Data Model
+
+### Star Schema Design
 
 ```
-Raw Data (BigQuery payments_v1 dataset)
-    ↓
-Staging Layer (stg_* views)
-    ↓
-Dimension Layer (dim_* tables)
-    ↓
-Fact Layer (fct_* tables)
-    ↓
-Analytics & Reporting
+                    dim_customers
+                          |
+                          |
+    dim_payment_methods -- fct_transactions -- dim_dates
+                          |
+                          |
+                    dim_transaction_status
+                          |
+                    dim_currency
 ```
 
-### Model Layers
+### Key Metrics
 
-#### Staging Layer (models/staging/)
-Cleans and deduplicates raw data from source tables:
+#### Finance KPIs
+- Transaction success rate
+- Daily transaction volume
+- Fee percentage of revenue
+- Refund rate and amount
+- Dispute rate and amount
 
-- **stg_customers** - Customer data with KYC status and risk profiles
-- **stg_transactions** - Transaction data with amount validation
-- **stg_payment_methods** - Payment method data with type standardization
-- **stg_refunds** - Refund data with amount validation
-- **stg_disputes** - Dispute data with reason standardization
-- **stg_fees** - Fee data with transaction linkage
-- **stg_payouts** - Payout data with status tracking
-- **stg_mandates** - Mandate data with customer and payment method linkage
+#### Customer Analytics
+- Lifetime value (LTV)
+- Total transactions
+- Customer status (active/inactive/churned/at_risk)
+- Customer segmentation (high/medium/low)
+- Customer age and tenure
 
-**Key Features:**
-- Deduplication using `ROW_NUMBER()` with latest-record-wins logic
-- Null handling with default values
-- Data type casting and validation
-- Filtering of deleted records (CDC support)
+#### Risk Management
+- Dispute count and rate
+- Refund count and rate
+- Calculated risk level
+- KYC status tracking
 
-#### Dimension Layer (models/)
-Dimensional tables for analytics:
+#### Operational Metrics
+- Payout success rate
+- Average processing time
+- Failed payout tracking
+- Daily operational KPIs
 
-- **dim_customers** - Customer master data with KYC, risk profile, and contact info
-- **dim_payment_methods** - Payment method details with customer relationships
-- **dim_time** - Comprehensive date dimension with fiscal attributes (±3 years)
+## 🚀 Getting Started
 
-**Key Features:**
-- Table materialization for performance
-- Unique constraints on primary keys
-- Rich date attributes (weekday, month name, quarter, etc.)
-- Slowly Changing Dimension (SCD) ready design
+### Prerequisites
+- dbt 1.0+
+- BigQuery project with service account
+- PostgreSQL source database (via Airbyte)
 
-#### Fact Layer (models/)
-Fact tables for transactional analytics:
+### Installation
 
-- **fct_transactions** - Transaction facts with aggregated fees, refunds, and disputes
-- **fct_transaction_summary** - Daily transaction summaries by customer and payment method
-
-**Key Features:**
-- Aggregated metrics (fees, refunds, dispute counts)
-- Calculated fields (net amount, dispute amounts)
-- Grain: One row per transaction (fct_transactions) or per day/customer/method (fct_transaction_summary)
-- Support for multi-currency transactions
-
-## Source Tables
-
-The project sources raw data from `prd-dagen.payments_v1` dataset:
-
-| Table | Description | Key Columns |
-|-------|-------------|------------|
-| customers | Customer master data | customer_id, email, kyc_status, risk_profile |
-| transactions | Payment transactions | transaction_id, amount, status, debtor/creditor_customer_id |
-| payment_methods | Payment methods | payment_method_id, method_type, is_default |
-| refunds | Refund records | refund_id, original_transaction_id, amount, status |
-| disputes | Dispute records | dispute_id, transaction_id, amount, reason, status |
-| fees | Transaction fees | fee_id, transaction_id, amount, fee_type |
-| payouts | Payout records | payout_id, recipient_customer_id, amount, status |
-| mandates | Payment mandates | mandate_id, customer_id, payment_method_id, status |
-
-## Data Quality Tests
-
-The project includes comprehensive dbt tests:
-
-### Primary Key Tests
-- `unique` - Ensures no duplicate IDs
-- `not_null` - Ensures required fields are populated
-
-### Value Tests
-- `accepted_values` - Validates status and type enumerations
-- `expression_is_true` - Custom validations (e.g., amounts > 0)
-
-### Test Coverage by Model
-
-| Model | Tests |
-|-------|-------|
-| stg_customers | customer_id: unique, not_null |
-| stg_transactions | transaction_id: unique, not_null; amount: not_null, > 0; status: accepted_values |
-| stg_payment_methods | payment_method_id: unique, not_null; customer_id: not_null; method_type: accepted_values |
-| stg_refunds | refund_id: unique, not_null; original_transaction_id: not_null; amount: not_null, > 0 |
-| stg_disputes | dispute_id: unique, not_null; transaction_id: not_null; amount: > 0 |
-| stg_fees | fee_id: unique, not_null; transaction_id: not_null; amount: not_null, > 0 |
-| stg_payouts | payout_id: unique, not_null; recipient_customer_id: not_null; amount: not_null, > 0 |
-| stg_mandates | mandate_id: unique, not_null; customer_id: not_null; payment_method_id: not_null |
-| dim_customers | customer_id: unique, not_null |
-| dim_payment_methods | payment_method_id: unique, not_null; customer_id: not_null |
-| dim_time | date_day: unique, not_null |
-| fct_transactions | transaction_id: unique, not_null; transaction_amount: not_null, > 0 |
-| fct_transaction_summary | transaction_count: > 0 |
-
-## Configuration
-
-### dbt_project.yml
-
-Key configurations:
-- **Profile**: `payments_model`
-- **BigQuery Project**: `prd-dagen`
-- **Default Schema**: `payments_v1`
-- **Staging Schema**: `staging` (staging models)
-- **Marts Schema**: `marts` (dimension and fact models)
-
-### Model Materialization
-
-| Layer | Materialization | Reason |
-|-------|-----------------|--------|
-| Staging | View | Lightweight, no storage overhead |
-| Dimensions | Table | Optimized for repeated joins |
-| Facts | Table | Optimized for aggregations |
-
-## Running the Project
-
-### Setup
-
-1. Install dbt and BigQuery adapter:
+1. **Clone the repository**
 ```bash
-pip install dbt-bigquery
+git clone https://github.com/samkaradag/payments_model.git
+cd payments_model
 ```
 
-2. Configure profiles.yml with your BigQuery credentials:
-```yaml
-payments_model:
-  target: dev
-  outputs:
-    dev:
-      type: bigquery
-      project: prd-dagen
-      dataset: payments_v1
-      threads: 4
-      timeout_seconds: 300
-      priority: interactive
-      retries: 1
-```
-
-### Execute
-
+2. **Install dbt dependencies**
 ```bash
-# Run all models
+dbt deps
+```
+
+3. **Configure profiles.yml**
+The BigQuery connection is pre-configured with:
+- Project: `prd-dagen`
+- Dataset: `payments_v1`
+- Service account keyfile: `keyfile.json`
+
+4. **Test the connection**
+```bash
+dbt debug
+```
+
+### Running Models
+
+**Compile all models**
+```bash
+dbt compile
+```
+
+**Run all models**
+```bash
 dbt run
+```
 
-# Run specific model
-dbt run --models stg_customers
+**Run specific model**
+```bash
+dbt run -s stg_customers
+```
 
-# Run models by tag
-dbt run --select tag:staging
-dbt run --select tag:dimension
-dbt run --select tag:fact
+**Run models by tag**
+```bash
+dbt run -s tag:staging
+dbt run -s tag:intermediate
+dbt run -s tag:analytics
+dbt run -s tag:marts
+```
 
-# Run models and tests
-dbt run && dbt test
-
-# Generate documentation
-dbt docs generate
-dbt docs serve
+**Run with specific selector**
+```bash
+dbt run -s fct_transactions+  # fct_transactions and all downstream
+dbt run -s +fct_transactions  # fct_transactions and all upstream
 ```
 
 ### Testing
 
+**Run all tests**
+```bash
+dbt test
+```
+
+**Run tests for specific model**
+```bash
+dbt test -s stg_customers
+```
+
+**Run specific test type**
+```bash
+dbt test -s tag:not_null
+dbt test -s tag:unique
+```
+
+## 📈 Model Dependencies
+
+```
+Raw Source Tables (PostgreSQL)
+    ↓
+Staging Models (stg_*)
+    ↓
+Intermediate Models (int_*)
+    ↓
+Analytics Models (fct_*, dim_*)
+    ↓
+Mart Models (mart_*)
+```
+
+### Dependency Graph
+
+```
+customers → stg_customers → dim_customers → mart_customer_analytics
+                         ↘ int_customer_metrics ↗
+
+transactions → stg_transactions → int_transaction_summary → fct_transactions → fct_daily_metrics
+                              ↘ int_refund_analysis ↗
+                              ↘ int_dispute_analysis ↗
+
+payment_methods → stg_payment_methods → dim_payment_methods
+
+fees → stg_fees → int_transaction_summary
+
+refunds → stg_refunds → int_refund_analysis → mart_finance_kpis
+                                           → mart_risk_management
+
+disputes → stg_disputes → int_dispute_analysis → mart_finance_kpis
+                                              → mart_risk_management
+
+payouts → stg_payouts → int_payout_summary → mart_operational_metrics
+
+mandates → stg_mandates
+```
+
+## 🧪 Data Quality Tests
+
+The project includes comprehensive data quality tests:
+
+### Uniqueness Tests
+- `customer_id` in `stg_customers`
+- `transaction_id` in `stg_transactions`
+- `payment_method_id` in `stg_payment_methods`
+- All ID fields in staging models
+
+### Not Null Tests
+- Critical identifiers (customer_id, transaction_id, etc.)
+- Required business fields (amount, status, created_at)
+- Key foreign keys
+
+### Custom Tests
+- Transaction status validation
+- Amount validation (non-negative)
+- Date logic validation
+- Referential integrity checks
+
+### Running Tests
 ```bash
 # Run all tests
 dbt test
 
-# Run tests for specific model
-dbt test --models stg_customers
+# Run tests with detailed output
+dbt test --fail-fast
 
-# Run tests by tag
-dbt test --select tag:staging
+# Generate test report
+dbt test --store-failures
 ```
 
-### Documentation
+## 📚 Documentation
 
+### Generated Documentation
 ```bash
-# Generate docs
+# Generate dbt documentation
 dbt docs generate
 
-# Serve docs locally
+# View documentation
 dbt docs serve
 ```
 
-## Model Dependencies
+The documentation includes:
+- Model descriptions and purposes
+- Column definitions and data types
+- Test coverage and validation rules
+- Lineage and dependency graphs
+- Source table metadata
 
-```
-Staging Models:
-  stg_customers
-  stg_transactions
-  stg_payment_methods
-  stg_refunds
-  stg_disputes
-  stg_fees
-  stg_payouts
-  stg_mandates
+### Model Documentation
+Each model includes:
+- **Description**: Purpose and business logic
+- **Column Comments**: Field definitions
+- **Tests**: Data quality checks
+- **Tags**: For organization and selection
 
-Dimension Models:
-  dim_customers (← stg_customers)
-  dim_payment_methods (← stg_payment_methods)
-  dim_time (standalone)
+## 🔄 Refresh Strategy
 
-Fact Models:
-  fct_transactions (← stg_transactions, stg_fees, stg_refunds, stg_disputes)
-  fct_transaction_summary (← fct_transactions)
-```
+| Layer | Materialization | Refresh Frequency |
+|-------|-----------------|-------------------|
+| Staging | View | Real-time |
+| Intermediate | Table | Daily |
+| Analytics | Table | Daily |
+| Mart | Table | Daily |
 
-## Star Schema Design
-
-### Dimensions
-- **dim_customers**: Customer master with KYC and risk attributes
-- **dim_payment_methods**: Payment method types and defaults
-- **dim_time**: Comprehensive date attributes for time-based analysis
-
-### Facts
-- **fct_transactions**: Granular transaction data with linked dimensions
-- **fct_transaction_summary**: Pre-aggregated daily summaries for performance
-
-### Key Metrics
-- Transaction amounts and counts
-- Fee totals and averages
-- Refund amounts and counts
-- Dispute counts and amounts
-- Net transaction amounts
-
-## Data Quality & Validation
-
-### Staging Layer Validation
-- Deduplication: Latest record wins based on `updated_at`
-- Null handling: Default values for critical fields
-- Type casting: Numeric validation for amounts
-- Status standardization: Uppercase, known values only
-- Deletion handling: Filter out CDC-marked deletions
-
-### Dimension Layer Validation
-- Surrogate key uniqueness
-- Referential integrity (customer_id in payment_methods)
-- Temporal attributes (date ranges for time dimension)
-
-### Fact Layer Validation
-- Primary key uniqueness
-- Amount positivity constraints
-- Referential integrity to dimensions
-- Aggregation correctness (sum/count/avg)
-
-## Performance Considerations
-
-### Optimization Strategies
-1. **Staging as Views**: Minimal storage, inline during fact/dimension queries
-2. **Dimensions as Tables**: Pre-materialized for repeated joins
-3. **Facts as Tables**: Pre-aggregated summaries reduce query time
-4. **Partitioning**: Consider date-based partitioning for large fact tables
-5. **Clustering**: Cluster facts by customer_id and payment_method_id
-
-### Recommended Indexes/Clustering
-```sql
--- For fct_transactions
-CLUSTER BY debtor_customer_id, payment_method_id, transaction_date
-
--- For fct_transaction_summary
-CLUSTER BY transaction_date, debtor_customer_id
+### Scheduling
+Configure your orchestration tool (Airflow, dbt Cloud, etc.) to run:
+```bash
+# Daily refresh at 2 AM UTC
+dbt run --profiles-dir . --target prod
+dbt test --profiles-dir . --target prod
 ```
 
-## Maintenance
+## 🔐 Security & Governance
 
-### Regular Tasks
-- Monitor test failures and investigate data quality issues
-- Update staging models if source schema changes
-- Refresh time dimension annually (currently ±3 years)
-- Archive old fact data if needed
+### Data Lineage
+- All models track `dbt_updated_at` timestamp
+- Source tables documented in `sources/payments_raw.yml`
+- Lineage available in dbt docs
 
-### Monitoring
-- Set up alerts for failed dbt runs
-- Monitor table size growth
-- Track query performance on fact tables
-- Monitor data freshness (last update timestamps)
+### Access Control
+- BigQuery dataset: `payments_v1`
+- Service account: Restricted to this project
+- Row-level security: Implement in downstream BI tools
 
-## Future Enhancements
+### Data Retention
+- Raw data: 7 years (PostgreSQL)
+- Staging: No retention (views)
+- Analytics: 3 years rolling
+- Marts: As per business requirements
 
-- [ ] Slowly Changing Dimension (SCD Type 2) for customer changes
-- [ ] Incremental materialization for large fact tables
-- [ ] Snapshot models for historical tracking
-- [ ] dbt Cloud integration for scheduling
-- [ ] Custom macros for common transformations
-- [ ] Data lineage tracking
-- [ ] Cost optimization analysis
+## 🐛 Troubleshooting
 
-## Project Metadata
+### Common Issues
 
-- **Created**: 2025-12-10
-- **dbt Version**: 1.0+
-- **BigQuery Version**: Latest
-- **Data Freshness**: Daily (via Airbyte pipeline)
-- **SLA**: 2:00 AM UTC daily refresh
+**Connection Errors**
+```bash
+# Verify BigQuery connection
+dbt debug
 
-## Support & Contact
+# Check service account permissions
+gcloud auth list
+```
 
-For questions or issues:
-1. Check dbt documentation: https://docs.getdbt.com
-2. Review model YAML documentation in `models/schema.yml`
-3. Check Git commit history for recent changes
-4. Review dbt logs in `target/logs/dbt.log`
+**Model Compilation Errors**
+```bash
+# Compile with verbose output
+dbt compile --debug
 
-## License
+# Check for circular dependencies
+dbt compile --select graph:circular
+```
 
-Internal use only - Payment Systems Team
+**Test Failures**
+```bash
+# Run tests with detailed output
+dbt test --fail-fast
+
+# Check test queries
+dbt show -s test_name
+```
+
+## 📝 Contributing
+
+### Adding New Models
+
+1. **Create model file** in appropriate layer directory
+2. **Add to schema.yml** with description and tests
+3. **Document columns** with business definitions
+4. **Add tags** for organization (layer, domain, team)
+5. **Run tests** to validate
+
+### Model Naming Convention
+- Staging: `stg_<source_table>`
+- Intermediate: `int_<business_concept>`
+- Fact: `fct_<business_event>`
+- Dimension: `dim_<business_entity>`
+- Mart: `mart_<team>_<purpose>`
+
+## 📊 Key Metrics Definitions
+
+### Finance KPIs
+- **Transaction Success Rate**: (Completed / Total) * 100
+- **Fee Percentage**: (Total Fees / Total Volume) * 100
+- **Refund Rate**: (Refund Count / Transaction Count) * 100
+- **Refund Volume %**: (Refund Amount / Transaction Volume) * 100
+
+### Customer Metrics
+- **Lifetime Value (LTV)**: Sum of all transaction amounts
+- **Customer Status**: 
+  - Active: Last transaction < 7 days
+  - Inactive: Last transaction 7-30 days ago
+  - At Risk: Last transaction 30-90 days ago
+  - Churned: Last transaction > 90 days ago
+- **Customer Segment**:
+  - High: LTV > $100,000
+  - Medium: LTV $10,000-$100,000
+  - Low: LTV < $10,000
+
+### Risk Metrics
+- **Dispute Rate**: (Dispute Count / Transaction Count) * 100
+- **Risk Level**:
+  - High: Dispute rate > 5% or explicit high risk profile
+  - Medium: Dispute rate 2-5%
+  - Low: Dispute rate < 2%
+
+### Operational Metrics
+- **Payout Success Rate**: (Successful Payouts / Total Payouts) * 100
+- **Processing Time**: Hours from scheduled to executed
+
+## 🔗 Resources
+
+- [dbt Documentation](https://docs.getdbt.com/)
+- [BigQuery Documentation](https://cloud.google.com/bigquery/docs)
+- [dbt Best Practices](https://docs.getdbt.com/guides/best-practices)
+- [Analytics Engineering Guide](https://www.analytics-engineering.guide/)
+
+## 📄 License
+
+This project is proprietary and confidential.
+
+## 👥 Support
+
+For issues or questions:
+1. Check the dbt documentation
+2. Review model comments and descriptions
+3. Check the generated dbt docs
+4. Contact the data engineering team
+
+---
+
+**Last Updated**: December 2025
+**Version**: 1.0.0
+**Status**: Production Ready

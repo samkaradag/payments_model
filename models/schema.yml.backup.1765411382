@@ -1,0 +1,375 @@
+version: 2
+
+models:
+  # Staging Models
+  - name: stg_customers
+    description: Cleaned and deduplicated customer data from raw source
+    columns:
+      - name: customer_id
+        description: Unique customer identifier
+        tests:
+          - unique
+          - not_null
+      - name: email
+        description: Customer email address (lowercased and trimmed)
+      - name: phone_number
+        description: Customer phone number (trimmed)
+      - name: kyc_status
+        description: KYC verification status
+      - name: risk_profile
+        description: Customer risk profile
+      - name: customer_type
+        description: Type of customer (INDIVIDUAL, BUSINESS, etc)
+      - name: address
+        description: Customer address
+      - name: created_at
+        description: Record creation timestamp
+      - name: updated_at
+        description: Record update timestamp
+      - name: dbt_loaded_at
+        description: Timestamp when record was loaded by dbt
+
+  - name: stg_transactions
+    description: Cleaned and deduplicated transaction data
+    columns:
+      - name: transaction_id
+        description: Unique transaction identifier
+        tests:
+          - unique
+          - not_null
+      - name: reference
+        description: Transaction reference number
+      - name: amount
+        description: Transaction amount
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "amount > 0"
+      - name: status
+        description: Transaction status (PENDING, COMPLETED, FAILED, CANCELLED)
+        tests:
+          - accepted_values:
+              values: ['PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN']
+      - name: debtor_customer_id
+        description: Customer ID of the debtor
+      - name: creditor_customer_id
+        description: Customer ID of the creditor
+      - name: payment_method_id
+        description: Payment method used for transaction
+      - name: currency
+        description: Transaction currency code
+
+  - name: stg_payment_methods
+    description: Cleaned and deduplicated payment method data
+    columns:
+      - name: payment_method_id
+        description: Unique payment method identifier
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Associated customer ID
+        tests:
+          - not_null
+      - name: method_type
+        description: Type of payment method (CARD, BANK_TRANSFER, DIGITAL_WALLET)
+        tests:
+          - accepted_values:
+              values: ['CARD', 'BANK_TRANSFER', 'DIGITAL_WALLET', 'UNKNOWN']
+      - name: is_default
+        description: Whether this is the default payment method
+
+  - name: stg_refunds
+    description: Cleaned and deduplicated refund data
+    columns:
+      - name: refund_id
+        description: Unique refund identifier
+        tests:
+          - unique
+          - not_null
+      - name: original_transaction_id
+        description: Original transaction ID
+        tests:
+          - not_null
+      - name: amount
+        description: Refund amount
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "amount > 0"
+      - name: reason
+        description: Reason for refund
+      - name: status
+        description: Refund status
+        tests:
+          - accepted_values:
+              values: ['PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'UNKNOWN']
+
+  - name: stg_disputes
+    description: Cleaned and deduplicated dispute data
+    columns:
+      - name: dispute_id
+        description: Unique dispute identifier
+        tests:
+          - unique
+          - not_null
+      - name: transaction_id
+        description: Related transaction ID
+        tests:
+          - not_null
+      - name: amount
+        description: Dispute amount
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "amount > 0"
+      - name: reason
+        description: Dispute reason
+      - name: status
+        description: Dispute status
+        tests:
+          - accepted_values:
+              values: ['OPEN', 'RESOLVED', 'CLOSED', 'UNKNOWN']
+
+  - name: stg_fees
+    description: Cleaned and deduplicated fee data
+    columns:
+      - name: fee_id
+        description: Unique fee identifier
+        tests:
+          - unique
+          - not_null
+      - name: transaction_id
+        description: Related transaction ID
+        tests:
+          - not_null
+      - name: amount
+        description: Fee amount
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "amount > 0"
+      - name: fee_type
+        description: Type of fee (STANDARD, PREMIUM, etc)
+
+  - name: stg_payouts
+    description: Cleaned and deduplicated payout data
+    columns:
+      - name: payout_id
+        description: Unique payout identifier
+        tests:
+          - unique
+          - not_null
+      - name: recipient_customer_id
+        description: Recipient customer ID
+        tests:
+          - not_null
+      - name: amount
+        description: Payout amount
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "amount > 0"
+      - name: status
+        description: Payout status
+        tests:
+          - accepted_values:
+              values: ['PENDING', 'SCHEDULED', 'PROCESSING', 'COMPLETED', 'FAILED', 'UNKNOWN']
+
+  - name: stg_mandates
+    description: Cleaned and deduplicated mandate data
+    columns:
+      - name: mandate_id
+        description: Unique mandate identifier
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Associated customer ID
+        tests:
+          - not_null
+      - name: payment_method_id
+        description: Associated payment method ID
+        tests:
+          - not_null
+      - name: status
+        description: Mandate status
+        tests:
+          - accepted_values:
+              values: ['ACTIVE', 'INACTIVE', 'CANCELLED', 'EXPIRED', 'UNKNOWN']
+
+  # Dimension Models
+  - name: dim_customers
+    description: Customer dimension table for analytics
+    columns:
+      - name: customer_id
+        description: Unique customer identifier
+        tests:
+          - unique
+          - not_null
+      - name: email
+        description: Customer email address
+      - name: phone_number
+        description: Customer phone number
+      - name: kyc_status
+        description: KYC verification status
+      - name: risk_profile
+        description: Customer risk profile
+      - name: customer_type
+        description: Type of customer
+      - name: address
+        description: Customer address
+      - name: created_at
+        description: Customer creation timestamp
+      - name: updated_at
+        description: Customer last update timestamp
+      - name: dbt_updated_at
+        description: Timestamp when dimension was updated by dbt
+
+  - name: dim_payment_methods
+    description: Payment method dimension table for analytics
+    columns:
+      - name: payment_method_id
+        description: Unique payment method identifier
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Associated customer ID
+        tests:
+          - not_null
+      - name: method_type
+        description: Type of payment method
+      - name: is_default
+        description: Whether this is the default payment method
+      - name: created_at
+        description: Payment method creation timestamp
+      - name: updated_at
+        description: Payment method last update timestamp
+      - name: dbt_updated_at
+        description: Timestamp when dimension was updated by dbt
+
+  - name: dim_time
+    description: Time dimension table with date attributes for analytics
+    columns:
+      - name: date_day
+        description: Date
+        tests:
+          - unique
+          - not_null
+      - name: year
+        description: Year
+      - name: month
+        description: Month of year (1-12)
+      - name: day
+        description: Day of month (1-31)
+      - name: quarter
+        description: Quarter of year (1-4)
+      - name: day_of_week
+        description: Day of week (1-7)
+      - name: day_of_year
+        description: Day of year (1-366)
+      - name: week_of_year
+        description: Week of year (1-53)
+      - name: month_name
+        description: Full month name
+      - name: day_name
+        description: Full day name
+      - name: is_weekday
+        description: Whether date is a weekday
+      - name: is_weekend
+        description: Whether date is a weekend
+      - name: is_first_day_of_month
+        description: Whether date is first day of month
+      - name: is_last_day_of_month
+        description: Whether date is last day of month
+      - name: dbt_updated_at
+        description: Timestamp when dimension was updated by dbt
+
+  # Fact Models
+  - name: fct_transactions
+    description: Transaction fact table with aggregated fees, refunds, and disputes
+    columns:
+      - name: transaction_id
+        description: Unique transaction identifier
+        tests:
+          - unique
+          - not_null
+      - name: reference
+        description: Transaction reference number
+      - name: debtor_customer_id
+        description: Debtor customer ID
+        tests:
+          - not_null
+      - name: creditor_customer_id
+        description: Creditor customer ID
+      - name: payment_method_id
+        description: Payment method ID
+      - name: transaction_date
+        description: Date of transaction
+      - name: status
+        description: Transaction status
+      - name: transaction_amount
+        description: Original transaction amount
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "transaction_amount > 0"
+      - name: fee_amount
+        description: Total fees for transaction
+      - name: net_amount
+        description: Net amount (transaction amount - fees)
+      - name: refund_amount
+        description: Total refund amount
+      - name: dispute_count
+        description: Number of disputes for transaction
+      - name: total_dispute_amount
+        description: Total dispute amount
+      - name: currency
+        description: Transaction currency
+      - name: transaction_created_at
+        description: Transaction creation timestamp
+      - name: transaction_updated_at
+        description: Transaction last update timestamp
+      - name: dbt_updated_at
+        description: Timestamp when fact was updated by dbt
+
+  - name: fct_transaction_summary
+    description: Daily transaction summary by customer and payment method
+    columns:
+      - name: transaction_date
+        description: Date of transactions
+        tests:
+          - not_null
+      - name: debtor_customer_id
+        description: Debtor customer ID
+        tests:
+          - not_null
+      - name: payment_method_id
+        description: Payment method ID
+      - name: status
+        description: Transaction status
+      - name: currency
+        description: Transaction currency
+      - name: transaction_count
+        description: Count of transactions
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "transaction_count > 0"
+      - name: total_transaction_amount
+        description: Sum of transaction amounts
+      - name: total_fees
+        description: Sum of all fees
+      - name: total_net_amount
+        description: Sum of net amounts
+      - name: total_refunds
+        description: Sum of refunds
+      - name: total_disputes
+        description: Count of disputes
+      - name: avg_transaction_amount
+        description: Average transaction amount
+      - name: min_transaction_amount
+        description: Minimum transaction amount
+      - name: max_transaction_amount
+        description: Maximum transaction amount
+      - name: dbt_updated_at
+        description: Timestamp when fact was updated by dbt
